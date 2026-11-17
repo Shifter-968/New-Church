@@ -84,7 +84,10 @@ begin
       select array_agg(m.id order by m.id) into exact_matches
       from public.members m
       where m.organization_id = org_id and m.branch_id is not distinct from branch and m.status = 'active'
+        and m.user_id is null
         and lower(trim(m.last_name)) = lower(family_name)
+        and not exists (select 1 from public.member_registration_reviews reserved
+          where reserved.approved_member_id = m.id and reserved.status = 'approved')
         and exists (
           select 1 from unnest(array[public.registration_phone(m.phone), public.registration_phone(m.phone_2)]) stored(number)
           where stored.number is not null and stored.number ~ '[0-9]'

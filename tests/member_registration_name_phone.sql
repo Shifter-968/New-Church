@@ -1,4 +1,4 @@
--- Run only against an isolated test database after migrations through 042.
+-- Run only against an isolated test database after migrations through 044.
 begin;
 insert into public.organizations(id,name) values ('c1000000-0000-4000-8000-000000000001','Match church');
 insert into public.branches(id,organization_id,name) values
@@ -16,23 +16,38 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 select id, id::text || '@example.test', now(), jsonb_build_object('individual_registration',jsonb_build_object(
  'organization_id','c1000000-0000-4000-8000-000000000001',
  'branch_id','c2000000-0000-4000-8000-000000000001',
- 'person_type','MEMBER','first_name',first_name,'last_name',last_name,'birth_date','1990-01-01','phone',phone,'phone_2',phone_2))
+ 'person_type','MEMBER','first_name',first_name,'last_name',last_name,'birth_date','1990-01-01','phone',phone,'phone_2',phone_2,
+ 'gender','OTHER','marital_status','SINGLE'))
 from (values
  ('c4000000-0000-4000-8000-000000000001'::uuid,'Exact Middle Names','Person','022333','011234'),
  ('c4000000-0000-4000-8000-000000000002'::uuid,'Missing','Phone','111111',null),
  ('c4000000-0000-4000-8000-000000000003'::uuid,'Wrong','Phone','222222',null),
  ('c4000000-0000-4000-8000-000000000004'::uuid,'Completely','Different','333333',null),
  ('c4000000-0000-4000-8000-000000000005'::uuid,'Double','Member','666666',null),
- ('c4000000-0000-4000-8000-000000000006'::uuid,'Actual','Membr','555555',null)
+ ('c4000000-0000-4000-8000-000000000006'::uuid,'Actual','Membr','555555',null),
+ ('c4000000-0000-4000-8000-000000000012'::uuid,'Only','Person','888888',null)
 ) fixtures(id,first_name,last_name,phone,phone_2);
 insert into auth.users(id,email,email_confirmed_at) values
  ('c4000000-0000-4000-8000-000000000010','reviewer@example.test',now()),
  ('c4000000-0000-4000-8000-000000000011','other-reviewer@example.test',now());
+insert into public.members(id,organization_id,branch_id,user_id,first_name,last_name,phone) values
+ ('c3000000-0000-4000-8000-000000000008','c1000000-0000-4000-8000-000000000001','c2000000-0000-4000-8000-000000000001','c4000000-0000-4000-8000-000000000010','Linked','Only','888888'),
+ ('c3000000-0000-4000-8000-000000000009','c1000000-0000-4000-8000-000000000001','c2000000-0000-4000-8000-000000000001',null,'Available','Only','888888');
 insert into public.roles(id,organization_id,name,permissions) values
  ('c5000000-0000-4000-8000-000000000001','c1000000-0000-4000-8000-000000000001','Reviewer',array['members.view','members.update']);
 insert into public.assignments(user_id,organization_id,branch_id,role_id) values
  ('c4000000-0000-4000-8000-000000000010','c1000000-0000-4000-8000-000000000001','c2000000-0000-4000-8000-000000000001','c5000000-0000-4000-8000-000000000001'),
  ('c4000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000001','c2000000-0000-4000-8000-000000000002','c5000000-0000-4000-8000-000000000001');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','c4000000-0000-4000-8000-000000000012',true);
+do $$ begin
+ if public.complete_individual_registration() <> 'completed' then raise exception 'An exact available member match waited for review because of a linked duplicate'; end if;
+end $$;
+reset role;
+do $$ begin
+ if not exists (select 1 from public.members where id='c3000000-0000-4000-8000-000000000009' and user_id='c4000000-0000-4000-8000-000000000012') then raise exception 'Exact available member was not linked'; end if;
+ if exists (select 1 from public.member_registration_reviews where user_id='c4000000-0000-4000-8000-000000000012') then raise exception 'Exact available match created a review request'; end if;
+end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','c4000000-0000-4000-8000-000000000001',true);
 do $$ begin
