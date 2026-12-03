@@ -1,0 +1,19 @@
+.mobile-navigation { display: none; }
+
+@media (max-width: 720px) {
+  .main-content { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+  .mobile-navigation { display: block; }
+  .mobile-navigation-bar { position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; justify-content: space-around; gap: 2px; padding: 8px; border: 1px solid #e4ece4; border-radius: 24px; background: #fff; box-shadow: 0 8px 30px #17372b30; }
+  .mobile-navigation-bar > button { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 3px; padding: 3px 1px; border-radius: 16px; background: transparent; color: #788e7d; }
+  .mobile-navigation-bar > button span { display: grid; place-items: center; width: 43px; height: 30px; border-radius: 18px; }
+  .mobile-navigation-bar > button.selected { color: #315d42; font-weight: 700; }
+  .mobile-navigation-bar > button.selected span { background: #dceedd; }
+  .mobile-navigation-bar small { font-size: 10px; }
+  .mobile-navigation-backdrop { position: fixed; z-index: 5; inset: 0; width: 100%; background: #172a2370; }
+  .mobile-navigation-sheet { position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(90px + env(safe-area-inset-bottom)); max-height: min(60vh, 480px); overflow: auto; padding: 18px; border-radius: 22px; background: #fff; box-shadow: 0 8px 30px #17372b30; }
+  .mobile-navigation-sheet-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; color: #315d42; }
+  .mobile-navigation-sheet-heading button { display: grid; place-items: center; padding: 7px; border-radius: 50%; color: #53745d; background: #eff5ee; }
+  .mobile-navigation-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-navigation-links button { min-height: 48px; padding: 10px; border-radius: 14px; background: #f5f8f4; color: #47634f; text-align: left; }
+  .mobile-navigation-links button.selected { background: #dceedd; color: #29553a; font-weight: 700; }
+}

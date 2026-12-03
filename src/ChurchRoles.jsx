@@ -7,6 +7,7 @@ const permissions = [
   ['visitors.view', 'View visitors'], ['visitors.create', 'Add visitors'], ['visitors.update', 'Edit visitors'], ['visitors.delete', 'Delete visitors'],
   ['children.view', 'View children'], ['children.create', 'Add children and record attendance'], ['children.update', 'Edit children, events and attendance'], ['children.delete', 'Delete children and events'],
   ['attendance.view', 'View attendance'], ['attendance.create', 'Mark attendance'], ['attendance.absences.view', 'View reported absences and reasons'],
+  ['leadership.deadlines.manage', 'Set leadership report deadlines (pastors)'], ['leadership.reports.submit', 'Submit leadership reports (leaders)'],
 ]
 
 export default function ChurchRoles({ orgId, branches, canAdmin, onAccessChanged }) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isOrganizationAdmin, visibleManagementNavigation, managementNavigation } from './navigation.js'
+import { isOrganizationAdmin, visibleManagementNavigation, managementNavigation, mobileNavigationGroups, personalNavigation } from './navigation.js'
 
 test('organization administrator sees all management navigation', () => {
   const assignments = [{ branch_id: null, roles: { is_org_admin: true, permissions: [] } }]
@@ -31,4 +31,34 @@ test('children tab is available to child-specific roles without exposing member 
   assert.ok(ids.includes('children'))
   assert.ok(!ids.includes('members'))
   assert.ok(!ids.includes('families'))
+})
+
+test('either report permission exposes leadership reports without exposing unrelated areas', () => {
+  for (const permission of ['leadership.reports.submit', 'leadership.deadlines.manage']) {
+    const assignments = [{ branch_id: 'a', roles: { permissions: [permission] } }]
+    assert.deepEqual(visibleManagementNavigation(false, assignments).map((item) => item.id), ['leadership-reports'])
+    assert.ok(mobileNavigationGroups(false, assignments).find((group) => group.id === 'admin').items.some((item) => item.id === 'leadership-reports'))
+  }
+})
+
+test('conditionally available bereavement page appears in the members group', () => {
+  const groups = mobileNavigationGroups(false, [], [{ id: 'bereavement', label: 'Bereavement policy' }])
+  assert.deepEqual(groups.find((group) => group.id === 'members').items.map((item) => item.id), ['bereavement'])
+  assert.ok(!mobileNavigationGroups(false, []).some((group) => group.id === 'members'))
+})
+
+test('mobile groups contain every permitted page and no ungranted management pages', () => {
+  for (const [owner, assignments] of [
+    [true, []],
+    [false, [{ branch_id: null, roles: { is_org_admin: true, permissions: [] } }]],
+    [false, [{ branch_id: 'a', roles: { permissions: ['children.view', 'attendance.view'] } }]],
+    [false, []],
+  ]) {
+    const groups = mobileNavigationGroups(owner, assignments)
+    const items = groups.flatMap((group) => group.items.map((item) => item.id))
+    const expected = ['dashboard', ...personalNavigation.map((item) => item.id), ...visibleManagementNavigation(owner, assignments).map((item) => item.id), ...(owner ? ['applications', 'plans'] : [])]
+    assert.deepEqual([...items].sort(), expected.sort())
+    assert.equal(new Set(items).size, items.length)
+    assert.ok(groups.every((group) => group.items.length))
+  }
 })

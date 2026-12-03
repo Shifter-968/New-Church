@@ -1,0 +1,16 @@
+.assistant-widget { position: fixed; z-index: 4; right: 20px; bottom: 20px; display: grid; justify-items: end; gap: 10px; }
+.assistant-toggle { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #315d42; color: white; box-shadow: 0 6px 20px #17372b40; }
+.assistant-panel { width: min(360px, calc(100vw - 32px)); max-height: min(65vh, 550px); display: flex; flex-direction: column; border: 1px solid #dfe9df; border-radius: 20px; overflow: hidden; background: white; box-shadow: 0 12px 40px #17372b35; }
+.assistant-panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: #e7f2e7; color: #315d42; }
+.assistant-panel header button { display: grid; place-items: center; background: transparent; color: inherit; }
+.assistant-content { overflow: auto; padding: 14px; color: #526b59; font-size: 12px; line-height: 1.5; }
+.assistant-content p { margin-bottom: 10px; }
+.assistant-messages { display: grid; gap: 8px; margin: 10px 0; }
+.assistant-message { padding: 10px 12px; border-radius: 14px; background: #f0f5ef; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-message.user { margin-left: 24px; background: #deeddf; }
+.assistant-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.assistant-choices button { border: 1px solid #d5e5d6; border-radius: 16px; padding: 7px 10px; background: white; color: #365e42; text-align: left; }
+.assistant-choices button:disabled { opacity: .6; }
+@media (max-width: 720px) {
+  .assistant-widget { right: 18px; bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
