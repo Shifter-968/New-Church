@@ -69,7 +69,7 @@ export default function Sermons({ orgId, status, assignments, branches, orgAdmin
     event.preventDefault()
     const contentType = sermonFileContentType(file)
     if (!contentType) {
-      setError('Choose an MP3, M4A, OGG, MP4 or WebM file up to 100 MB, with a filename up to 200 characters.'); return
+      setError('Choose an MP3, M4A, OGG, MP4 or WebM file up to 50 MB, with a filename up to 200 characters.'); return
     }
     if (!branch) { setError('Choose a management scope.'); return }
     await run('upload', async () => {
@@ -150,7 +150,7 @@ export default function Sermons({ orgId, status, assignments, branches, orgAdmin
       </article>)}</div>}
     </section>
     {status.can_manage && <section className="directory-card my-card"><h2>Upload a sermon</h2>
-      <p>Upload only media your church has permission to share. All assigned church users can view published sermons, regardless of branch. Maximum 100 MB per file; your Supabase project may impose a lower limit.</p>
+      <p>Upload only media your church has permission to share. All assigned church users can view published sermons, regardless of branch. Maximum 50 MB per file; your Supabase project may impose a lower limit.</p>
       <form className="my-form" onSubmit={upload}><label>Title<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
         <label>Description<textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>Management scope<select required value={branch} onChange={(event) => setBranch(event.target.value)}><option value="">Select scope</option>{canManageScope(null) && <option value="all">Entire church</option>}{branches.filter((item) => canManageScope(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

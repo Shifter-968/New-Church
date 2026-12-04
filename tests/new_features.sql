@@ -1,8 +1,8 @@
--- Isolated PostgreSQL only, after migration 049 and the test Auth/Storage stand-ins.
+-- Isolated PostgreSQL only, after migration 050 and the test Auth/Storage stand-ins.
 begin;
 do $$ begin
- if not exists(select 1 from storage.buckets where id='sermons' and file_size_limit=104857600 and not public) then
-   raise exception 'Sermon bucket is missing, public, or does not allow 100 MiB';
+ if not exists(select 1 from storage.buckets where id='sermons' and file_size_limit=52428800 and not public) then
+   raise exception 'Sermon bucket is missing, public, or does not allow 50 MiB';
  end if;
 end $$;
 insert into public.organizations(id,name) values ('b1000000-0000-4000-8000-000000000001','Test church');

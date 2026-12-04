@@ -4,7 +4,7 @@ const types = {
 }
 
 export function sermonFileContentType(file) {
-  if (!file || file.size === 0 || file.size > 100 * 1024 * 1024 || file.name.length > 200) return null
+  if (!file || file.size === 0 || file.size > 50 * 1024 * 1024 || file.name.length > 200) return null
   const extension = file.name.split('.').pop().toLowerCase()
   return extension === 'webm' && file.type === 'audio/webm' ? 'audio/webm' : types[extension] || null
 }
