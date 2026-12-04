@@ -16,13 +16,33 @@ const topics: Record<string, string> = {
 const response = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
+function getPublishableKey(): string | undefined {
+  const keys = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')
+  if (keys) {
+    try {
+      const parsed: unknown = JSON.parse(keys)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const key: unknown = (parsed as Record<string, unknown>).default
+        if (typeof key === 'string' && key.trim()) return key
+      }
+      console.error('SUPABASE_PUBLISHABLE_KEYS has no default publishable key.')
+    } catch {
+      console.error('SUPABASE_PUBLISHABLE_KEYS is not valid JSON.')
+    }
+  }
+  return Deno.env.get('SUPABASE_ANON_KEY') || undefined
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (request.method !== 'POST') return response(405, { error: 'Method not allowed.' })
   const url = Deno.env.get('SUPABASE_URL')
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
+  const publishableKey = getPublishableKey()
   const openaiKey = Deno.env.get('OPENAI_API_KEY')
-  if (!url || !anonKey || !openaiKey) return response(503, { error: 'The assistant is not configured. Contact the platform administrator.' })
+  if (!url || !publishableKey || !openaiKey) {
+    console.error('Assistant configuration missing:', !url ? 'SUPABASE_URL' : !publishableKey ? 'Supabase publishable key' : 'OPENAI_API_KEY')
+    return response(503, { error: 'The assistant is not configured. Contact the platform administrator.' })
+  }
   const authorization = request.headers.get('Authorization') || ''
   if (!authorization.startsWith('Bearer ')) return response(401, { error: 'Sign in to use the assistant.' })
   let payload: unknown
@@ -37,7 +57,7 @@ Deno.serve(async (request: Request) => {
   const { organization_id, topic } = payload as Record<string, unknown>
   if (typeof organization_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organization_id)
     || typeof topic !== 'string' || !Object.hasOwn(topics, topic)) return response(400, { error: 'Invalid request.' })
-  const client = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
+  const client = createClient(url, publishableKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
   const { data: user, error: authError } = await client.auth.getUser(authorization.slice(7))
   if (authError || !user.user) return response(401, { error: 'Your session has expired. Sign in again.' })
   const { data: context, error: contextError } = await client.rpc('prepare_ai_assistant', { target_org: organization_id, requested_topic: topic })
