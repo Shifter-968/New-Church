@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import ActionLabel from './ActionLabel'
+import { sermonFileContentType } from './sermonFile'
 import './sermons.css'
 
-const types = {
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg',
-  mp4: 'video/mp4', webm: 'video/webm',
-}
 const bucket = 'sermons'
-const maxBytes = 50 * 1024 * 1024
 
 export function SermonAccess({ orgId, status, onChanged }) {
   const [busy, setBusy] = useState(false)
@@ -71,10 +67,9 @@ export default function Sermons({ orgId, status, assignments, branches, orgAdmin
   }
   async function upload(event) {
     event.preventDefault()
-    const extension = file?.name.split('.').pop().toLowerCase()
-    const contentType = extension === 'webm' && file?.type === 'audio/webm' ? 'audio/webm' : types[extension]
-    if (!file || !contentType || file.size === 0 || file.size > maxBytes || file.name.length > 200) {
-      setError('Choose an MP3, M4A, OGG, MP4 or WebM file up to 50 MB, with a filename up to 200 characters.'); return
+    const contentType = sermonFileContentType(file)
+    if (!contentType) {
+      setError('Choose an MP3, M4A, OGG, MP4 or WebM file up to 100 MB, with a filename up to 200 characters.'); return
     }
     if (!branch) { setError('Choose a management scope.'); return }
     await run('upload', async () => {
@@ -155,7 +150,7 @@ export default function Sermons({ orgId, status, assignments, branches, orgAdmin
       </article>)}</div>}
     </section>
     {status.can_manage && <section className="directory-card my-card"><h2>Upload a sermon</h2>
-      <p>Upload only media your church has permission to share. All assigned church users can view published sermons, regardless of branch. Maximum 50 MB per file; your Supabase project may impose a lower limit.</p>
+      <p>Upload only media your church has permission to share. All assigned church users can view published sermons, regardless of branch. Maximum 100 MB per file; your Supabase project may impose a lower limit.</p>
       <form className="my-form" onSubmit={upload}><label>Title<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
         <label>Description<textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>Management scope<select required value={branch} onChange={(event) => setBranch(event.target.value)}><option value="">Select scope</option>{canManageScope(null) && <option value="all">Entire church</option>}{branches.filter((item) => canManageScope(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
