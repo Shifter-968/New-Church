@@ -39,6 +39,7 @@ import Bereavement from './Bereavement.jsx'
 import LeadershipReports from './LeadershipReports.jsx'
 import Assistant from './Assistant.jsx'
 import LeadershipReminder from './LeadershipReminder.jsx'
+import Sermons from './Sermons.jsx'
 
 const emptyMember = { first_name: '', last_name: '', email: '', phone: '', phone_2: '', date_of_birth: '', gender: '', residence: '', baptized: false, marital_status: 'SINGLE', branch_id: '', status: 'active' }
 function Brand({ light = false }) {
@@ -354,6 +355,8 @@ function Workspace({ session }) {
   const [registrationBusy, setRegistrationBusy] = useState(false)
   const [bereavementState, setBereavementState] = useState(null)
   const [bereavementError, setBereavementError] = useState('')
+  const [sermonState, setSermonState] = useState(null)
+  const [sermonError, setSermonError] = useState('')
 
   const refreshBereavement = useCallback(async () => {
     if (!orgId) return
@@ -361,6 +364,26 @@ function Workspace({ session }) {
     if (statusError) throw statusError
     setBereavementState({ orgId, status: data })
     setBereavementError('')
+  }, [orgId])
+
+  const refreshSermons = useCallback(async () => {
+    if (!orgId) return
+    const { data, error: statusError } = await supabase.rpc('sermons_status', { target_org: orgId }).single()
+    if (statusError) throw statusError
+    setSermonState({ orgId, status: data }); setSermonError('')
+  }, [orgId])
+
+  useEffect(() => {
+    let active = true
+    setSermonState(null); setSermonError('')
+    if (orgId) {
+      supabase.rpc('sermons_status', { target_org: orgId }).single().then(({ data, error: statusError }) => {
+        if (!active) return
+        if (statusError) setSermonError(`Unable to load sermon access: ${statusError.message}`)
+        else setSermonState({ orgId, status: data })
+      }).catch((err) => { if (active) setSermonError(`Unable to load sermon access: ${err.message}`) })
+    }
+    return () => { active = false }
   }, [orgId])
 
   useEffect(() => {
@@ -509,8 +532,11 @@ function Workspace({ session }) {
   const can = (action, branchId) => canManageMembers(owner, assignments, action, branchId)
   const canCreate = can('create', null) || branches.some((branch) => can('create', branch.id))
   const bereavementStatus = bereavementState?.orgId === orgId ? bereavementState.status : null
-  const extraNavigation = bereavementStatus?.enabled && (bereavementStatus.can_submit || bereavementStatus.can_manage)
-    ? [{ id: 'bereavement', label: 'Bereavement policy' }] : []
+  const sermonStatus = sermonState?.orgId === orgId ? sermonState.status : null
+  const extraNavigation = [
+    ...(bereavementStatus?.enabled && (bereavementStatus.can_submit || bereavementStatus.can_manage) ? [{ id: 'bereavement', label: 'Bereavement policy' }] : []),
+    ...(sermonStatus?.enabled ? [{ id: 'sermons', label: 'Sermons' }] : []),
+  ]
   const managementNav = [...visibleManagementNavigation(owner, assignments), ...extraNavigation]
   const orgAdmin = isOrganizationAdmin(owner, assignments)
   const canViewMembers = managementNav.some((item) => item.id === 'members')
@@ -542,14 +568,14 @@ function Workspace({ session }) {
         <div className="nav-label nav-label-spaced">MY CHURCH</div>
         {personalNavigation.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? 'selected' : ''}`} onClick={() => navigate(item.id)}><HeartHandshake size={18} /> {item.label}</button>)}
         {managementNav.length > 0 && <div className="nav-label nav-label-spaced">MANAGEMENT</div>}
-        {managementNav.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? 'selected' : ''}`} onClick={() => navigate(item.id)}><Users size={18} /> {item.label}{!['members', 'visitors', 'branches', 'membership-requests', 'attendance', 'absences', 'ministries', 'departments', 'roles', 'events', 'audit', 'families', 'children', 'reports', 'leadership-reports', 'bereavement', 'users', 'org-settings', 'billing'].includes(item.id) && <span className="nav-soon">Soon</span>}</button>)}
+        {managementNav.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? 'selected' : ''}`} onClick={() => navigate(item.id)}><Users size={18} /> {item.label}{!['members', 'visitors', 'branches', 'membership-requests', 'attendance', 'absences', 'ministries', 'departments', 'roles', 'events', 'audit', 'families', 'children', 'reports', 'leadership-reports', 'bereavement', 'sermons', 'users', 'org-settings', 'billing'].includes(item.id) && <span className="nav-soon">Soon</span>}</button>)}
       </nav>
       <div className="sidebar-bottom"><div className="sidebar-note"><Sparkles size={17} /><strong>Built for belonging.</strong><p>A little more space for the things that matter.</p></div><button className="user-button" onClick={signOut} disabled={signingOut} aria-busy={signingOut}><span className="avatar">{firstName[0].toUpperCase()}</span><span className="user-info"><strong>{firstName}</strong><small><ActionLabel busy={signingOut} pending="Signing out…">Sign out</ActionLabel></small></span>{!signingOut && <LogOut size={17} />}</button></div>
     </aside>
     <div className="workspace">
       <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{pageTitle}</strong></div><div className="topbar-right">{owner && <span className="owner-badge"><ShieldCheck size={14} /> Platform owner</span>}{!owner && orgAdmin && <span className="owner-badge"><ShieldCheck size={14} /> Organization admin</span>}<span className="top-avatar">{firstName[0].toUpperCase()}</span></div></header>
       <main className="main-content">
-        {error && <Notice error>{error}</Notice>}{bereavementError && <Notice error>{bereavementError}</Notice>}<LeadershipReminder userId={session.user.id} navigate={navigate} />{registrationError && <div className="notice notice-error" role="alert">Registration is not complete: {registrationError} <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Retrying…">Retry registration</ActionLabel></button></div>}{registrationStatus === 'pending' && <div className="notice" role="status">Your registration needs church administrator review. After approval, sign in and retry. <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Checking…">Check status</ActionLabel></button></div>}{registrationStatus === 'rejected' && <Notice error>Your registration was not approved. Please contact your church administrator.</Notice>}{notice && <Notice><Check size={16} /> {notice}</Notice>}
+        {error && <Notice error>{error}</Notice>}{bereavementError && <Notice error>{bereavementError}</Notice>}{sermonError && <Notice error>{sermonError}</Notice>}<LeadershipReminder userId={session.user.id} navigate={navigate} />{registrationError && <div className="notice notice-error" role="alert">Registration is not complete: {registrationError} <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Retrying…">Retry registration</ActionLabel></button></div>}{registrationStatus === 'pending' && <div className="notice" role="status">Your registration needs church administrator review. After approval, sign in and retry. <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Checking…">Check status</ActionLabel></button></div>}{registrationStatus === 'rejected' && <Notice error>Your registration was not approved. Please contact your church administrator.</Notice>}{notice && <Notice><Check size={16} /> {notice}</Notice>}
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> {page === 'dashboard' ? 'YOUR CHURCH, CONNECTED' : 'YOUR WORKSPACE'}</div><h1>{page === 'dashboard' ? `Welcome back, ${firstName}.` : pageTitle}</h1><p>{page === 'dashboard' ? 'Here’s a little overview of your community.' : page === 'members' ? 'A thoughtful home for the people who make your church.' : 'Your church community, in one place.'}</p></div>
           <div className="heading-actions">{organizations.length > 0 && <label className="select-wrap"><span className="sr-only">Choose church</span><Building2 size={16} /><select value={orgId} onChange={(e) => { setOrgId(e.target.value); setNotice('') }}>{owner && <option value="">Select a church</option>}{organizations.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}{owner && <button className="button button-outline" onClick={() => { setError(''); setModal('organization') }}><Plus size={16} /> New church</button>}{org && canCreate && <button className="button button-dark" onClick={() => setModal('add')}><Plus size={17} /> Add member</button>}</div>
         </div>
@@ -583,10 +609,11 @@ function Workspace({ session }) {
           {pageAvailable && page === 'reports' && <ChurchReports key={orgId} orgId={orgId} canAdmin={orgAdmin} />}
           {pageAvailable && page === 'leadership-reports' && <LeadershipReports key={orgId} orgId={orgId} assignments={assignments} branches={branches} />}
           {pageAvailable && page === 'bereavement' && <Bereavement key={orgId} orgId={orgId} status={bereavementStatus} />}
+          {pageAvailable && page === 'sermons' && <Sermons key={orgId} orgId={orgId} status={sermonStatus} assignments={assignments} branches={branches} orgAdmin={orgAdmin} />}
           {pageAvailable && page === 'users' && <ChurchUsers key={orgId} orgId={orgId} canAdmin={orgAdmin} onAccessChanged={refreshAccess} navigate={navigate} />}
-          {pageAvailable && page === 'org-settings' && <OrganizationSettings key={orgId} orgId={orgId} canAdmin={orgAdmin} onSaved={loadOrganizations} navigate={navigate} owner={owner} bereavementStatus={bereavementStatus} refreshBereavement={refreshBereavement} />}
+          {pageAvailable && page === 'org-settings' && <OrganizationSettings key={orgId} orgId={orgId} canAdmin={orgAdmin} onSaved={loadOrganizations} navigate={navigate} owner={owner} bereavementStatus={bereavementStatus} refreshBereavement={refreshBereavement} sermonStatus={sermonStatus} refreshSermons={refreshSermons} />}
           {pageAvailable && page === 'billing' && <Billing key={orgId} orgId={orgId} owner={owner} />}
-          {page !== 'dashboard' && page !== 'members' && page !== 'branches' && !(pageAvailable && ['membership-requests', 'visitors', 'attendance', 'absences', 'ministries', 'departments', 'roles', 'events', 'audit', 'families', 'children', 'reports', 'leadership-reports', 'bereavement', 'users', 'org-settings', 'billing'].includes(page)) && <section className="empty-workspace"><span className="empty-icon"><Sparkles size={24} /></span><h2>{pageTitle}</h2><p>{pageAvailable ? 'This workspace area is not implemented yet. Its navigation is shown according to your permissions.' : 'Your current assignments do not grant access to this area.'}</p></section>}
+          {page !== 'dashboard' && page !== 'members' && page !== 'branches' && !(pageAvailable && ['membership-requests', 'visitors', 'attendance', 'absences', 'ministries', 'departments', 'roles', 'events', 'audit', 'families', 'children', 'reports', 'leadership-reports', 'bereavement', 'sermons', 'users', 'org-settings', 'billing'].includes(page)) && <section className="empty-workspace"><span className="empty-icon"><Sparkles size={24} /></span><h2>{pageTitle}</h2><p>{pageAvailable ? 'This workspace area is not implemented yet. Its navigation is shown according to your permissions.' : 'Your current assignments do not grant access to this area.'}</p></section>}
         </>}
         <footer className="content-footer"><span>Made for the work that matters <span>✳</span></span><span>AFRICHURCH / YOUR COMMUNITY</span></footer>
       </main>

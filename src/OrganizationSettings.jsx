@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import ActionLabel from './ActionLabel'
 import { BereavementAccess } from './Bereavement'
+import { SermonAccess } from './Sermons'
 
-export default function OrganizationSettings({ orgId, canAdmin, onSaved, navigate, owner, bereavementStatus, refreshBereavement }) {
+export default function OrganizationSettings({ orgId, canAdmin, onSaved, navigate, owner, bereavementStatus, refreshBereavement, sermonStatus, refreshSermons }) {
   const [form, setForm] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -40,7 +41,7 @@ export default function OrganizationSettings({ orgId, canAdmin, onSaved, navigat
   }
   if (!canAdmin) return <div className="notice notice-error" role="alert">Church settings require organization administrator or platform owner access.</div>
   const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }))
-  return <>{owner && <BereavementAccess orgId={orgId} status={bereavementStatus} onChanged={refreshBereavement} />}<section className="directory-card my-card"><div className="my-card-heading"><div><h2>Church identity & registration</h2><p>Manage how people find and join your church.</p></div><button className="button button-outline" disabled={loading || busy} onClick={() => { setMessage(''); setRevision((value) => value + 1) }}>Reload settings</button></div>
+  return <>{owner && <><BereavementAccess orgId={orgId} status={bereavementStatus} onChanged={refreshBereavement} /><SermonAccess orgId={orgId} status={sermonStatus} onChanged={refreshSermons} /></>}<section className="directory-card my-card"><div className="my-card-heading"><div><h2>Church identity & registration</h2><p>Manage how people find and join your church.</p></div><button className="button button-outline" disabled={loading || busy} onClick={() => { setMessage(''); setRevision((value) => value + 1) }}>Reload settings</button></div>
     {error && <div className="notice notice-error" role="alert">{error}</div>}{message && <div className="notice" role="status">{message}</div>}
     {loading ? <p>Loading settings…</p> : form && <form className="my-form" onSubmit={save}>
       <label>Church name<input value={form.name} onChange={update('name')} maxLength={120} required /></label>

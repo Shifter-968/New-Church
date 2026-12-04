@@ -1,4 +1,4 @@
--- Isolated PostgreSQL only, after migration 047 and the test Auth/Storage stand-ins.
+-- Isolated PostgreSQL only, after migration 048 and the test Auth/Storage stand-ins.
 begin;
 insert into public.organizations(id,name) values ('b1000000-0000-4000-8000-000000000001','Test church');
 insert into public.branches(id,organization_id,name) values
@@ -97,5 +97,95 @@ reset role;
 do $$ begin
  if public.process_leadership_reminders() <> 3 then raise exception 'Expected three threshold reminders'; end if;
  if public.process_leadership_reminders() <> 0 then raise exception 'Duplicate reminders sent'; end if;
+end $$;
+
+insert into public.organizations(id,name) values ('b1000000-0000-4000-8000-000000000002','Other church');
+insert into auth.users(id,email,email_confirmed_at) values
+ ('b3000000-0000-4000-8000-000000000007','visitor@example.test',now()),
+ ('b3000000-0000-4000-8000-000000000008','outside@example.test',now());
+insert into public.roles(id,organization_id,name,permissions) values
+ ('b4000000-0000-4000-8000-000000000005','b1000000-0000-4000-8000-000000000001','Visitor','{}'),
+ ('b4000000-0000-4000-8000-000000000006','b1000000-0000-4000-8000-000000000002','Other member','{}');
+insert into public.assignments(user_id,organization_id,branch_id,role_id) values
+ ('b3000000-0000-4000-8000-000000000007','b1000000-0000-4000-8000-000000000001','b2000000-0000-4000-8000-000000000002','b4000000-0000-4000-8000-000000000005'),
+ ('b3000000-0000-4000-8000-000000000008','b1000000-0000-4000-8000-000000000002',null,'b4000000-0000-4000-8000-000000000006');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000001',true);
+select set_config('test.sermon_role',public.save_custom_church_role('b1000000-0000-4000-8000-000000000001',null,'Sermon manager',array['sermons.manage'])::text,true);
+select public.assign_custom_church_role('b1000000-0000-4000-8000-000000000001',current_setting('test.sermon_role')::uuid,'pastor@example.test','b2000000-0000-4000-8000-000000000001');
+do $$ begin
+ begin perform public.set_sermons_access('b1000000-0000-4000-8000-000000000001',true); raise exception 'Admin enabled sermons';
+   exception when raise_exception then if sqlerrm='Admin enabled sermons' then raise; end if; end;
+ begin perform public.list_sermons('b1000000-0000-4000-8000-000000000001'); raise exception 'Disabled sermons visible';
+   exception when raise_exception then if sqlerrm='Disabled sermons visible' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000003',true);
+select public.set_sermons_access('b1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000004',true);
+do $$ begin
+ begin perform public.start_sermon('b1000000-0000-4000-8000-000000000001',null,'Church wide','','x.mp3','audio/mpeg'); raise exception 'Branch manager uploaded church-wide';
+   exception when raise_exception then if sqlerrm='Branch manager uploaded church-wide' then raise; end if; end;
+ begin perform public.start_sermon('b1000000-0000-4000-8000-000000000001','b2000000-0000-4000-8000-000000000002','Other branch','','x.mp3','audio/mpeg'); raise exception 'Branch manager uploaded to another branch';
+   exception when raise_exception then if sqlerrm='Branch manager uploaded to another branch' then raise; end if; end;
+end $$;
+select set_config('test.sermon',public.start_sermon('b1000000-0000-4000-8000-000000000001','b2000000-0000-4000-8000-000000000001','Test sermon','','sermon.mp3','audio/mpeg')::text,true);
+do $$ begin
+ begin perform public.finish_sermon(current_setting('test.sermon')::uuid); raise exception 'Published without file';
+   exception when raise_exception then if sqlerrm='Published without file' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000007',true);
+do $$ begin
+ if exists(select 1 from public.list_sermons('b1000000-0000-4000-8000-000000000001')) then raise exception 'Visitor saw pending sermon'; end if;
+ begin insert into storage.objects(bucket_id,name) values('sermons',current_setting('test.sermon')); raise exception 'Visitor uploaded sermon';
+   exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000004',true);
+insert into storage.objects(bucket_id,name) values('sermons',current_setting('test.sermon'));
+select public.finish_sermon(current_setting('test.sermon')::uuid);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000007',true);
+do $$ begin
+ if not exists(select 1 from public.list_sermons('b1000000-0000-4000-8000-000000000001') where state='published') then raise exception 'Visitor cannot see published sermon'; end if;
+ if not exists(select 1 from storage.objects where bucket_id='sermons' and name=current_setting('test.sermon')) then raise exception 'Visitor cannot read sermon'; end if;
+ begin perform public.edit_sermon(current_setting('test.sermon')::uuid,'Changed',''); raise exception 'Visitor edited sermon';
+   exception when raise_exception then if sqlerrm='Visitor edited sermon' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000008',true);
+do $$ begin
+ if exists(select 1 from storage.objects where bucket_id='sermons' and name=current_setting('test.sermon')) then raise exception 'Other church accessed file'; end if;
+ begin perform public.list_sermons('b1000000-0000-4000-8000-000000000001'); raise exception 'Other church saw sermons';
+   exception when raise_exception then if sqlerrm='Other church saw sermons' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000003',true);
+select public.set_sermons_access('b1000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000007',true);
+do $$ begin
+ if exists(select 1 from storage.objects where bucket_id='sermons' and name=current_setting('test.sermon')) then raise exception 'Disabled sermon file accessible'; end if;
+ begin perform public.list_sermons('b1000000-0000-4000-8000-000000000001'); raise exception 'Disabled sermon list accessible';
+   exception when raise_exception then if sqlerrm='Disabled sermon list accessible' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000003',true);
+select public.set_sermons_access('b1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000001',true);
+select public.edit_sermon(current_setting('test.sermon')::uuid,'Edited sermon','Test description');
+select public.prepare_sermon_removal(current_setting('test.sermon')::uuid);
+do $$ begin
+ begin perform public.finish_sermon_removal(current_setting('test.sermon')::uuid); raise exception 'Removed metadata before file';
+   exception when raise_exception then if sqlerrm='Removed metadata before file' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000007',true);
+do $$ begin
+ if exists(select 1 from public.list_sermons('b1000000-0000-4000-8000-000000000001')) then raise exception 'Visitor saw deleting sermon'; end if;
+ if exists(select 1 from storage.objects where bucket_id='sermons' and name=current_setting('test.sermon')) then raise exception 'Visitor read deleting sermon'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000001',true);
+delete from storage.objects where bucket_id='sermons' and name=current_setting('test.sermon');
+select public.finish_sermon_removal(current_setting('test.sermon')::uuid);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000003',true);
+select public.set_sermons_access('b1000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claim.sub','b3000000-0000-4000-8000-000000000004',true);
+do $$ begin
+ if (select can_manage from public.sermons_status('b1000000-0000-4000-8000-000000000001')) then raise exception 'Manager access retained when disabled'; end if;
+ begin perform public.start_sermon('b1000000-0000-4000-8000-000000000001','b2000000-0000-4000-8000-000000000001','Disabled','','x.mp3','audio/mpeg');
+   raise exception 'Disabled upload allowed'; exception when raise_exception then if sqlerrm='Disabled upload allowed' then raise; end if; end;
 end $$;
 rollback;

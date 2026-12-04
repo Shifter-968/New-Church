@@ -1,0 +1,10 @@
+.sermon-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); gap: 20px; align-items: start; }
+.sermon-list { display: grid; gap: 14px; }
+.sermon-item { display: grid; gap: 12px; padding: 18px; border: 1px solid #e8e9e5; border-radius: 18px; background: #fafbf9; }
+.sermon-item h3 { margin: 8px 0; }
+.sermon-item small { color: #64716b; }
+.sermon-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sermon-tag { display: inline-block; padding: 5px 10px; border-radius: 999px; background: #dff3e9; color: #246448; font-size: 12px; font-weight: 700; }
+.sermon-item audio, .sermon-item video { width: 100%; max-height: 420px; border-radius: 12px; }
+.sermon-layout textarea { width: 100%; min-height: 92px; resize: vertical; }
+@media (max-width: 760px) { .sermon-layout { grid-template: auto / minmax(0, 1fr); } }

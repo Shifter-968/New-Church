@@ -47,6 +47,14 @@ test('conditionally available bereavement page appears in the members group', ()
   assert.ok(!mobileNavigationGroups(false, []).some((group) => group.id === 'members'))
 })
 
+test('enabled sermons appear once in the mobile more menu', () => {
+  const extra = [{ id: 'sermons', label: 'Sermons' }]
+  const groups = mobileNavigationGroups(false, [], extra)
+  assert.equal(groups.flatMap((group) => group.items).filter((item) => item.id === 'sermons').length, 1)
+  assert.ok(groups.find((group) => group.id === 'more').items.some((item) => item.id === 'sermons'))
+  assert.ok(!mobileNavigationGroups(false, []).flatMap((group) => group.items).some((item) => item.id === 'sermons'))
+})
+
 test('mobile groups contain every permitted page and no ungranted management pages', () => {
   for (const [owner, assignments] of [
     [true, []],
