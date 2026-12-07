@@ -8,6 +8,7 @@ import { supabase } from './supabase'
 import { canManageMembers } from './access'
 import PublicApp from './PublicApp'
 import { googleRegistrationStorageKey } from './googleRegistration'
+import { checkSignInAccess } from './signInAccess'
 import BranchAdministration from './BranchAdministration'
 import Applications from './Applications'
 import RegistrationPayment from './RegistrationPayment'
@@ -50,13 +51,13 @@ function Notice({ children, error = false }) {
   return <div className={`notice ${error ? 'notice-error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div>
 }
 
-function AuthScreen({ configured, onHome, onRegister, churchName }) {
+function AuthScreen({ configured, onHome, onRegister, churchName, signInError }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(() => {
     const query = new URLSearchParams(window.location.search)
     const fragment = new URLSearchParams(window.location.hash.slice(1))
-    return query.has('error') || fragment.has('error') ? 'Sign-in was cancelled or failed. Please try again.' : ''
+    return signInError || (query.has('error') || fragment.has('error') ? 'Sign-in was cancelled or failed. Please try again.' : '')
   })
   const [busy, setBusy] = useState(false)
   const [resetMode, setResetMode] = useState(false)
@@ -67,7 +68,9 @@ function AuthScreen({ configured, onHome, onRegister, churchName }) {
     setBusy(true)
     try {
       sessionStorage.removeItem(googleRegistrationStorageKey)
-      sessionStorage.removeItem('africhurch-requested-org')
+      const requestedOrg = new URLSearchParams(window.location.search).get('organization_id')
+      if (requestedOrg) sessionStorage.setItem('africhurch-requested-org', requestedOrg)
+      else sessionStorage.removeItem('africhurch-requested-org')
       const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
       if (authError) setError(authError.message)
     } catch (authError) {
@@ -99,8 +102,13 @@ function AuthScreen({ configured, onHome, onRegister, churchName }) {
       sessionStorage.removeItem(googleRegistrationStorageKey)
       const current = new URLSearchParams(window.location.search)
       const requestedOrg = current.get('organization_id')
-      if (requestedOrg) sessionStorage.setItem('africhurch-requested-org', requestedOrg)
-      else sessionStorage.removeItem('africhurch-requested-org')
+      if (requestedOrg) {
+        sessionStorage.setItem('africhurch-requested-org', requestedOrg)
+        sessionStorage.setItem('africhurch-requested-church-name', current.get('church_name') || '')
+      } else {
+        sessionStorage.removeItem('africhurch-requested-org')
+        sessionStorage.removeItem('africhurch-requested-church-name')
+      }
       const { data, error: authError } = await supabase.auth.signInWithOAuth({
         provider: 'google', options: { redirectTo: `${window.location.origin}/login`, skipBrowserRedirect: true },
       })
@@ -131,7 +139,7 @@ function AuthScreen({ configured, onHome, onRegister, churchName }) {
             <button className="button button-dark sign-in" disabled={!configured || busy} aria-busy={busy} aria-label={resetMode ? 'Send recovery link' : 'Sign in to your workspace'}><ActionLabel busy={busy} pending={resetMode ? 'Sending…' : 'Signing in…'}>{resetMode ? 'Send recovery link' : 'Sign in to your workspace'}</ActionLabel>{!busy && <ArrowRight size={17} />}</button>
           </form>
           <p className="auth-help"><button type="button" className="auth-register" disabled={busy} onClick={() => { setResetMode(!resetMode); setError(''); setResetSent(false) }}>{resetMode ? 'Back to sign in' : 'Forgot password?'}</button></p>
-          {!resetMode && <><button type="button" className="button button-outline sign-in" disabled={!configured || busy} onClick={signInWithGoogle}>Continue with Google</button><p className="auth-help">Sign in or create an account with your Google account.</p></>}
+          {!resetMode && <><button type="button" className="button button-outline sign-in" disabled={!configured || busy} onClick={signInWithGoogle}>Continue with Google</button><p className="auth-help">Sign in with your registered Google account.</p></>}
           <p className="auth-help"><CircleHelp size={15} /> Need access? Contact your platform administrator.</p>
           <p className="auth-help">New here? <button className="auth-register" onClick={onRegister}>Register</button></p>
         </div>
@@ -144,6 +152,54 @@ function AuthScreen({ configured, onHome, onRegister, churchName }) {
       <div className="aside-bottom"><div className="quote-mark">“</div><h2>More connection.<br />More purpose.<br /><span>More room to grow.</span></h2><p>Because behind every great church is a community worth caring for.</p><div className="aside-line" /><small>WELCOME TO AFRICHURCH &nbsp; / &nbsp; YOUR WORKSPACE</small></div>
     </aside>
   </div>
+}
+
+function WorkspaceSignInGate({ session, onDenied }) {
+  const [state, setState] = useState('checking')
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const requestedOrg = new URLSearchParams(window.location.search).get('organization_id') || sessionStorage.getItem('africhurch-requested-org')
+
+  useEffect(() => {
+    let active = true
+    async function check() {
+      setState('checking'); setError('')
+      try {
+        const allowed = await checkSignInAccess(supabase, session.user, requestedOrg)
+        if (!active) return
+        if (allowed) { setState('allowed'); return }
+        const message = requestedOrg
+          ? 'This account is not registered with the selected church. Please register or sign in with the correct account. If you used Google, register using the same Google account.'
+          : 'This account is not registered with a church. Please go to the registration page. If you used Google, register using the same Google account.'
+        const params = new URLSearchParams()
+        if (requestedOrg) {
+          params.set('organization_id', requestedOrg)
+          const churchName = new URLSearchParams(window.location.search).get('church_name') || sessionStorage.getItem('africhurch-requested-church-name')
+          if (churchName) params.set('church_name', churchName)
+        }
+        const query = params.toString()
+        window.history.replaceState({}, '', `/login${query ? `?${query}` : ''}`)
+        onDenied(message)
+        const { error: signOutError } = await supabase.auth.signOut()
+        if (signOutError) throw signOutError
+      } catch (err) {
+        if (active) { setError(err.message || 'Unable to verify church access. Please try again.'); setState('error') }
+      }
+    }
+    check()
+    return () => { active = false }
+  }, [session.user.id, requestedOrg, attempt, onDenied])
+
+  if (state === 'allowed') return <Workspace session={session} />
+  if (state === 'error') return <div className="app-loading"><Notice error>{error}</Notice><button className="button button-dark" onClick={() => setAttempt((value) => value + 1)}>Retry</button><button className="text-button" onClick={async () => {
+    try {
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) throw signOutError
+    } catch (signOutError) {
+      setError(signOutError.message || 'Unable to sign out. Please try again.')
+    }
+  }}>Sign out</button></div>
+  return <div className="app-loading">Checking your church access…</div>
 }
 
 function GoogleRegistrationHandoff({ session, onComplete }) {
@@ -630,6 +686,7 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(Boolean(supabase))
   const [error, setError] = useState('')
+  const [signInError, setSignInError] = useState('')
   const [recoveryPage, setRecoveryPage] = useState(window.location.pathname === '/reset-password')
   const [recoveryUser, setRecoveryUser] = useState(() => sessionStorage.getItem('africhurch-recovery-user'))
   const [googleRegistrationPending, setGoogleRegistrationPending] = useState(() => Boolean(sessionStorage.getItem(googleRegistrationStorageKey)))
@@ -637,6 +694,7 @@ export default function App() {
     setSession((current) => current ? { ...current, user } : current)
     setGoogleRegistrationPending(false)
   }, [])
+  const handleDenied = useCallback((message) => setSignInError(message), [])
   useEffect(() => {
     if (!supabase) return
     let active = true
@@ -646,12 +704,14 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return
       setSession(nextSession)
+      if (event === 'SIGNED_IN') setSignInError('')
       if (event === 'PASSWORD_RECOVERY' && nextSession && window.location.pathname === '/reset-password') {
         sessionStorage.setItem('africhurch-recovery-user', nextSession.user.id)
         setRecoveryUser(nextSession.user.id)
       } else if (event === 'SIGNED_OUT') {
         sessionStorage.removeItem('africhurch-recovery-user')
         sessionStorage.removeItem('africhurch-requested-org')
+        sessionStorage.removeItem('africhurch-requested-church-name')
         setRecoveryUser(null)
       }
     })
@@ -666,5 +726,5 @@ export default function App() {
     setRecoveryPage(false)
   }} />
   if (session && googleRegistrationPending) return <GoogleRegistrationHandoff key={session.user.id} session={session} onComplete={completeGoogleRegistration} />
-  return session ? <Workspace key={session.user.id} session={session} /> : <PublicApp AuthScreen={(props) => <AuthScreen {...props} configured={Boolean(supabase)} />} />
+  return session ? <WorkspaceSignInGate key={session.user.id} session={session} onDenied={handleDenied} /> : <PublicApp AuthScreen={(props) => <AuthScreen {...props} configured={Boolean(supabase)} signInError={signInError} />} />
 }
