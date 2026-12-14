@@ -413,6 +413,9 @@ function Workspace({ session }) {
   const [bereavementError, setBereavementError] = useState('')
   const [sermonState, setSermonState] = useState(null)
   const [sermonError, setSermonError] = useState('')
+  const [globalSearch, setGlobalSearch] = useState('')
+  const [globalResults, setGlobalResults] = useState([])
+  const [globalSearching, setGlobalSearching] = useState(false)
 
   const refreshBereavement = useCallback(async () => {
     if (!orgId) return
@@ -517,6 +520,24 @@ function Workspace({ session }) {
     }).catch((err) => { if (active) setError(err.message) }).finally(() => { if (active) setOrgLoading(false) })
     return () => { active = false }
   }, [orgId, loadOrgData])
+
+  useEffect(() => {
+    let active = true
+    const term = globalSearch.trim()
+    if (!orgId || term.length < 2) {
+      setGlobalResults([])
+      setGlobalSearching(false)
+      return () => { active = false }
+    }
+    setGlobalSearching(true)
+    const timeout = window.setTimeout(async () => {
+      const { data, error: searchError } = await supabase.rpc('global_app_search', { target_org: orgId, search_text: term })
+      if (!active) return
+      setGlobalSearching(false)
+      setGlobalResults(searchError ? [] : (Array.isArray(data) ? data : []))
+    }, 250)
+    return () => { active = false; window.clearTimeout(timeout) }
+  }, [globalSearch, orgId])
 
   async function refreshMembers() {
     setMembers(await fetchAllPages((from, to) => supabase.from('members').select('*').eq('organization_id', orgId).order('created_at', { ascending: false }).range(from, to)))
@@ -629,7 +650,7 @@ function Workspace({ session }) {
       <div className="sidebar-bottom"><div className="sidebar-note"><Sparkles size={17} /><strong>Built for belonging.</strong><p>A little more space for the things that matter.</p></div><button className="user-button" onClick={signOut} disabled={signingOut} aria-busy={signingOut}><span className="avatar">{firstName[0].toUpperCase()}</span><span className="user-info"><strong>{firstName}</strong><small><ActionLabel busy={signingOut} pending="Signing out…">Sign out</ActionLabel></small></span>{!signingOut && <LogOut size={17} />}</button></div>
     </aside>
     <div className="workspace">
-      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{pageTitle}</strong></div><div className="topbar-right">{owner && <span className="owner-badge"><ShieldCheck size={14} /> Platform owner</span>}{!owner && orgAdmin && <span className="owner-badge"><ShieldCheck size={14} /> Organization admin</span>}<span className="top-avatar">{firstName[0].toUpperCase()}</span></div></header>
+      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{pageTitle}</strong></div><div className="global-search-wrap"><Search size={16} /><input value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search this workspace" aria-label="Search this workspace" />{globalSearch.trim().length >= 2 && <div className="global-search-results">{globalSearching ? <p>Searching…</p> : globalResults.length ? globalResults.map((result) => <button type="button" key={`${result.kind}-${result.route}`} onClick={() => { const routeMap = { member: 'members', branch: 'branches', announcement: 'community', event: 'events' }; navigate(routeMap[result.kind] || result.route); setGlobalSearch(''); setGlobalResults([]) }}><span>{result.kind}</span><strong>{result.title}</strong>{result.detail && <small>{result.detail}</small>}</button>) : <p>No matches found.</p>}</div>}</div><div className="topbar-right">{owner && <span className="owner-badge"><ShieldCheck size={14} /> Platform owner</span>}{!owner && orgAdmin && <span className="owner-badge"><ShieldCheck size={14} /> Organization admin</span>}<span className="top-avatar">{firstName[0].toUpperCase()}</span></div></header>
       <main className="main-content">
         {error && <Notice error>{error}</Notice>}{bereavementError && <Notice error>{bereavementError}</Notice>}{sermonError && <Notice error>{sermonError}</Notice>}<LeadershipReminder userId={session.user.id} navigate={navigate} />{registrationError && <div className="notice notice-error" role="alert">Registration is not complete: {registrationError} <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Retrying…">Retry registration</ActionLabel></button></div>}{registrationStatus === 'pending' && <div className="notice" role="status">Your registration needs church administrator review. After approval, sign in and retry. <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Checking…">Check status</ActionLabel></button></div>}{registrationStatus === 'rejected' && <Notice error>Your registration was not approved. Please contact your church administrator.</Notice>}{notice && <Notice><Check size={16} /> {notice}</Notice>}
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> {page === 'dashboard' ? 'YOUR CHURCH, CONNECTED' : 'YOUR WORKSPACE'}</div><h1>{page === 'dashboard' ? `Welcome back, ${firstName}.` : pageTitle}</h1><p>{page === 'dashboard' ? 'Here’s a little overview of your community.' : page === 'members' ? 'A thoughtful home for the people who make your church.' : 'Your church community, in one place.'}</p></div>

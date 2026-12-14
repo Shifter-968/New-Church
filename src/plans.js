@@ -2,7 +2,8 @@ export const planDefaults = {
   name: '', description: '', price: '', currency: 'SZL', billing_period: 'MONTHLY',
   free_trial_days: '0', grace_period_days: '0', max_branches: '', max_members: '',
   max_visitors: '', max_users: '', max_storage_gb: '', max_api_calls_per_month: '',
-  max_api_calls_per_minute: '', include_support: false, include_analytics: false,
+  max_api_calls_per_minute: '', max_ai_tokens_per_month: '', max_ai_images_per_month: '',
+  include_support: false, include_analytics: false,
   include_advanced_reporting: false, include_integrations: false, features: '', is_active: true,
 }
 
@@ -14,6 +15,8 @@ export const limits = [
   ['max_storage_gb', 'Storage (GB)'],
   ['max_api_calls_per_month', 'API calls per month'],
   ['max_api_calls_per_minute', 'API calls per minute'],
+  ['max_ai_tokens_per_month', 'AI tokens per month'],
+  ['max_ai_images_per_month', 'AI images per month'],
 ]
 
 export const inclusions = [
