@@ -56,7 +56,11 @@ export function mobileNavigationGroups(owner, assignments, extraItems = []) {
     { id: 'home', label: 'Home', items: [{ id: 'dashboard', label: 'Overview' }] },
     ...result,
     { id: 'more', label: 'More', items: [
-      ...(owner ? [{ id: 'applications', label: 'Church applications' }, { id: 'plans', label: 'Plans & billing' }] : []),
+      ...(owner ? [
+        { id: 'organizations', label: 'Manage organizations' },
+        { id: 'applications', label: 'Church applications' },
+        { id: 'plans', label: 'Plans & billing' },
+      ] : []),
       ...personalNavigation,
       ...visible.filter((item) => item.id === 'sermons'),
     ] },
