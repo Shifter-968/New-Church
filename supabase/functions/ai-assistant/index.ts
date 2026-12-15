@@ -48,13 +48,13 @@ Deno.serve(async (request: Request) => {
   let payload: unknown
   try {
     const text = await request.text()
-    if (text.length > 1024) return response(400, { error: 'Invalid request.' })
+    if (text.length > 12000) return response(400, { error: 'Invalid request.' })
     payload = JSON.parse(text)
   } catch {
     return response(400, { error: 'Invalid request.' })
   }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return response(400, { error: 'Invalid request.' })
-  const { organization_id, topic, message, plugin } = payload as Record<string, unknown>
+  const { organization_id, topic, message, plugin, history } = payload as Record<string, unknown>
   if (typeof organization_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organization_id)) {
     return response(400, { error: 'Invalid request.' })
   }
@@ -110,24 +110,153 @@ Deno.serve(async (request: Request) => {
       ? 'The user selected the Create Document plugin. Return a complete, clearly structured document in Markdown. Include a concise title and useful sections. Do not add an offer to create more.'
       : 'Keep answers chat-friendly, concise, and useful.'
     const prompt = freeText ? String(message) : `${topics[topic as string]}\nAggregate data: ${JSON.stringify(context)}`
-    const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: Deno.env.get('OPENAI_MODEL') || 'gpt-4o-mini',
-        store: false,
-        max_tokens: selectedPlugin === 'document' ? 1800 : 700,
-        messages: [
-          { role: 'system', content: `You assist AfriChurch users. Use only supplied aggregate data and app information. Counts under 5 are suppressed as null; never infer or estimate them. A member or visitor record creation is not necessarily a new person or actual join. Check-ins are records, not unique attendees. The current month may be incomplete. Never invent statistics, features, identify people, or reveal records outside the user's access scope. Be honest about uncertainty. ${documentInstruction}` },
-          { role: 'user', content: `${prompt}\nSupplied access context: ${JSON.stringify(context)}` },
-        ],
-      }),
-    })
-    if (!upstream.ok) {
-      console.error(`OpenAI request failed with status ${upstream.status}`)
-      return response(503, { error: 'The AI provider is unavailable. Check API billing, model access, and try again.' })
+    const conversationHistory = Array.isArray(history)
+      ? history.slice(-10).filter((item): item is { role: 'user' | 'assistant'; content: string } =>
+        typeof item === 'object' && item !== null
+        && (item as Record<string, unknown>).role !== undefined
+        && ((item as Record<string, unknown>).role === 'user' || (item as Record<string, unknown>).role === 'assistant')
+        && typeof (item as Record<string, unknown>).content === 'string'
+      ).map((item) => ({ role: item.role, content: item.content.slice(0, 2000) }))
+      : []
+
+    const tools = [
+      {
+        type: 'function',
+        function: {
+          name: 'search_app',
+          description: 'Search the signed-in user permitted app areas, navigation, members, branches, announcements, events, sermons, and accessible Connects.',
+          parameters: {
+            type: 'object',
+            properties: { query: { type: 'string', minLength: 2, maxLength: 100 } },
+            required: ['query'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'list_sermons',
+          description: 'Check whether sermons are enabled and list published sermons the signed-in user may see.',
+          parameters: { type: 'object', properties: {} },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'list_connect_messages',
+          description: 'List accessible Connect conversations and recent messages and sender names. Use this for questions about new, recent, or unread-style Connect messages.',
+          parameters: {
+            type: 'object',
+            properties: { limit_per_group: { type: 'integer', minimum: 1, maximum: 100 } },
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'get_app_analytics',
+          description: 'Get permission-safe monthly membership, visitor, and attendance aggregate data.',
+          parameters: { type: 'object', properties: {} },
+        },
+      },
+    ]
+
+    const systemContent = `You are AfriChurch's friendly in-app AI agent.
+Answer naturally and conversationally. Use tools whenever the answer depends on live app data.
+Never claim to know data you have not retrieved. Never guess names, counts, dates, or status.
+The tools automatically honor the signed-in user's church, branch, role, and Connect permissions.
+Counts under 5 are suppressed as null. Sermon and chat visibility is only as shown by the tools.
+If a feature is disabled or inaccessible, explain that clearly without revealing other users' data.
+For trends and reports, explain uncertainty and use the aggregate tool. ${documentInstruction}`
+
+    const openAiMessages: Array<{ role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_call_id?: string; tool_calls?: unknown[] }> = [
+      { role: 'system', content: systemContent },
+      ...conversationHistory,
+      { role: 'user', content: `${prompt}\nSupplied initial context: ${JSON.stringify(context)}` },
+    ]
+
+    let result: any
+    let toolRounds = 0
+    while (toolRounds <= 5) {
+      const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: Deno.env.get('OPENAI_MODEL') || 'gpt-4o-mini',
+          store: false,
+          max_tokens: selectedPlugin === 'document' ? 1800 : 700,
+          tools,
+          tool_choice: 'auto',
+          messages: openAiMessages,
+        }),
+      })
+      if (!upstream.ok) {
+        console.error(`OpenAI request failed with status ${upstream.status}`)
+        return response(503, { error: 'The AI provider is unavailable. Check API billing, model access, and try again.' })
+      }
+      result = await upstream.json()
+      const choice = result?.choices?.[0]
+      const toolCalls = choice?.message?.tool_calls
+      if (!Array.isArray(toolCalls) || toolCalls.length === 0) break
+
+      openAiMessages.push({
+        role: 'assistant',
+        content: choice.message.content || '',
+        tool_calls: toolCalls,
+      })
+      for (const toolCall of toolCalls) {
+        const name = toolCall?.function?.name
+        let args: Record<string, unknown> = {}
+        try { args = JSON.parse(toolCall?.function?.arguments || '{}') } catch { args = {} }
+        let toolResult: unknown
+        try {
+          if (name === 'search_app') {
+            const query = typeof args.query === 'string' ? args.query : ''
+            const search = await client.rpc('global_app_search', { target_org: organization_id, search_text: query })
+            toolResult = search.error ? { error: search.error.message } : search.data
+          } else if (name === 'list_sermons') {
+            const status = await client.rpc('sermons_status', { target_org: organization_id }).single()
+            const sermons = status.error ? null : await client.rpc('list_sermons', { target_org: organization_id })
+            toolResult = status.error
+              ? { error: status.error.message }
+              : { enabled: status.data?.enabled, can_manage: status.data?.can_manage, sermons: sermons.error ? [] : sermons.data }
+          } else if (name === 'list_connect_messages') {
+            const groups = await client.rpc('list_connect_groups', { target_org: organization_id })
+            if (groups.error) toolResult = { error: groups.error.message }
+            else {
+              const limit = typeof args.limit_per_group === 'number'
+                ? Math.min(100, Math.max(1, Math.floor(args.limit_per_group)))
+                : 20
+              const conversations = []
+              for (const group of (groups.data || []).slice(0, 5)) {
+                const messagesResult = await client.rpc('list_connect_messages', { target_id: group.id })
+                if (!messagesResult.error) {
+                  conversations.push({
+                    connect_id: group.id,
+                    name: group.name,
+                    branch_name: group.branch_name,
+                    messages: (messagesResult.data || []).filter((item: any) => item.deleted_at == null).slice(-limit),
+                  })
+                }
+              }
+              toolResult = { conversations }
+            }
+          } else if (name === 'get_app_analytics') {
+            toolResult = context
+          } else {
+            toolResult = { error: 'Unknown tool.' }
+          }
+        } catch (toolError) {
+          toolResult = { error: toolError instanceof Error ? toolError.message : 'Tool request failed.' }
+        }
+        openAiMessages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: JSON.stringify(toolResult).slice(0, 12000),
+        })
+      }
+      toolRounds++
     }
-    const result = await upstream.json()
     const answer = result?.choices?.[0]?.message?.content
     if (typeof answer !== 'string' || !answer.trim()) return response(502, { error: 'The AI provider returned an empty response.' })
     const usage = result?.usage

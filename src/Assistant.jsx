@@ -60,7 +60,15 @@ export default function Assistant({ orgId, canAdmin }) {
     setMessage('')
     try {
       const { data, error: invokeError } = await supabase.functions.invoke('ai-assistant', {
-        body: { organization_id: orgId, message: text, plugin },
+        body: {
+          organization_id: orgId,
+          message: text,
+          plugin,
+          history: messages.slice(-10).filter((item) => item.text).map((item) => ({
+            role: item.role,
+            content: item.text,
+          })),
+        },
       })
       if (invokeError) {
         let detail = ''

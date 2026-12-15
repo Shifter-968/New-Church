@@ -162,6 +162,20 @@ begin
     union all
     select 'event',e.title,e.id::text,coalesce(e.location,left(e.description,180)) from public.church_events e
       where e.organization_id=target_org and lower(e.title || ' ' || e.description || ' ' || e.location) like '%' || needle || '%'
+    union all
+    select 'sermon',s.title,s.id::text,left(s.description,180) from public.sermons s
+      join public.organizations o on o.id=s.organization_id
+      where s.organization_id=target_org and o.sermons_enabled
+        and s.state='published'
+        and public.has_org_access(s.organization_id)
+        and lower(s.title || ' ' || s.description || ' ' || s.file_name) like '%' || needle || '%'
+    union all
+    select 'connect',c.name,c.id::text,left(c.description,180)
+      from public.connect_groups c
+      join public.connect_members cm on cm.connect_id=c.id and cm.user_id=auth.uid() and cm.status='ACTIVE'
+      where c.organization_id=target_org and c.status='ACTIVE'
+        and public.connect_has_assignment(auth.uid(),c.organization_id,c.branch_id)
+        and lower(c.name || ' ' || c.description) like '%' || needle || '%'
   )
   select coalesce(jsonb_agg(jsonb_build_object('kind',kind,'title',title,'route',route,'detail',detail) order by kind,title), '[]'::jsonb)
     into result from found limit 30;
