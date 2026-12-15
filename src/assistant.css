@@ -1,4 +1,4 @@
-.assistant-widget { position: fixed; z-index: 4; right: 20px; bottom: 20px; display: grid; justify-items: end; gap: 10px; }
+.assistant-widget { position: fixed; z-index: 4; right: 20px; bottom: 40px; display: grid; justify-items: end; gap: 10px; }
 .assistant-toggle { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #315d42; color: white; box-shadow: 0 6px 20px #17372b40; }
 .assistant-panel { width: min(360px, calc(100vw - 32px)); max-height: min(65vh, 550px); display: flex; flex-direction: column; border: 1px solid #dfe9df; border-radius: 20px; overflow: hidden; background: white; box-shadow: 0 12px 40px #17372b35; }
 .assistant-panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: #e7f2e7; color: #315d42; }
@@ -26,5 +26,5 @@
 .assistant-chart-row>div span { flex: 1; max-width: 18px; min-width: 4px; border-radius: 3px 3px 1px 1px; }
 .assistant-chart small { color: #91a095; font-size: 8px; white-space: normal; }
 @media (max-width: 720px) {
-  .assistant-widget { right: 18px; bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .assistant-widget { right: 18px; bottom: calc(112px + env(safe-area-inset-bottom)); }
 }
