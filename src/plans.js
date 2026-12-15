@@ -1,10 +1,11 @@
 export const planDefaults = {
-  name: '', description: '', price: '', currency: 'SZL', billing_period: 'MONTHLY',
+  name: '', description: '', price: '', currency: 'USD', billing_period: 'MONTHLY',
   free_trial_days: '0', grace_period_days: '0', max_branches: '', max_members: '',
   max_visitors: '', max_users: '', max_storage_gb: '', max_api_calls_per_month: '',
   max_api_calls_per_minute: '', max_ai_tokens_per_month: '', max_ai_images_per_month: '',
   include_support: false, include_analytics: false,
   include_advanced_reporting: false, include_integrations: false, features: '', is_active: true,
+  paddle_product_id: '', paddle_price_id: '',
 }
 
 export const planPresets = [
@@ -113,6 +114,8 @@ export function preparePlan(form) {
     include_support: form.include_support, include_analytics: form.include_analytics,
     include_advanced_reporting: form.include_advanced_reporting, include_integrations: form.include_integrations,
     features: form.features.split('\n').map((feature) => feature.trim()).filter(Boolean), is_active: form.is_active,
+    paddle_product_id: String(form.paddle_product_id || '').trim() || null,
+    paddle_price_id: String(form.paddle_price_id || '').trim() || null,
   }
   for (const [key, label] of limits) {
     const value = String(form[key]).trim()
