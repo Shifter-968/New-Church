@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, Plus, Tag, X } from 'lucide-react'
 import { supabase } from './supabase'
-import { inclusions, limits, planToForm, preparePlan } from './plans.js'
+import { inclusions, limits, planPresets, planToForm, preparePlan } from './plans.js'
 import ActionLabel from './ActionLabel'
 import PlanAssignment from './PlanAssignment'
 
@@ -32,6 +32,17 @@ export default function Plans({ organizations }) {
   }, [])
   function open(plan = null) { setEditing(plan); setForm(planToForm(plan)); setError(''); setNotice('') }
   function update(key, value) { setForm((current) => ({ ...current, [key]: value })) }
+  function applyPreset(preset) {
+    setForm((current) => ({
+      ...current,
+      ...preset,
+      key: undefined,
+      currency: current.currency,
+      billing_period: current.billing_period,
+      features: '',
+      is_active: true,
+    }))
+  }
   async function save(event) {
     event.preventDefault()
     setError(''); setNotice('')
@@ -59,7 +70,9 @@ export default function Plans({ organizations }) {
     <PlanAssignment key={catalogRevision} organizations={organizations} />
     {form && <div className="modal-backdrop" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) setForm(null) }}><section className="modal plan-modal" role="dialog" aria-modal="true" aria-labelledby="plan-title"><div className="modal-heading"><div><h2 id="plan-title">{editing ? 'Edit plan' : 'Create a plan'}</h2><p>Set the package details and optional limits.</p></div><button className="icon-button" disabled={busy} onClick={() => setForm(null)} aria-label="Close dialog"><X size={20} /></button></div>
       {error && <div className="notice notice-error" role="alert">{error}</div>}
-      <form className="member-form" onSubmit={save}><div className="form-grid"><label>Plan name<input value={form.name} onChange={(e) => update('name', e.target.value)} maxLength={120} required autoFocus /></label><label>Currency code<input value={form.currency} onChange={(e) => update('currency', e.target.value)} maxLength={3} required /></label><label>Price<input type="number" min="0" max="9999999999.99" step="0.01" value={form.price} onChange={(e) => update('price', e.target.value)} required /></label><label>Billing period<select value={form.billing_period} onChange={(e) => update('billing_period', e.target.value)}><option value="MONTHLY">Monthly</option><option value="ANNUALLY">Annually</option></select></label><label>Free trial days<input type="number" min="0" max="3650" step="1" value={form.free_trial_days} onChange={(e) => update('free_trial_days', e.target.value)} required /></label><label>Grace period days<input type="number" min="0" max="3650" step="1" value={form.grace_period_days} onChange={(e) => update('grace_period_days', e.target.value)} required /></label></div>
+      <form className="member-form" onSubmit={save}>
+      {!editing && <div className="plan-presets"><span>Start from a package</span><div>{planPresets.map((preset) => <button type="button" className="button button-outline" key={preset.key} onClick={() => applyPreset(preset)}>{preset.name} · {preset.price}/month</button>)}</div></div>}
+      <div className="form-grid"><label>Plan name<input value={form.name} onChange={(e) => update('name', e.target.value)} maxLength={120} required autoFocus /></label><label>Currency code<input value={form.currency} onChange={(e) => update('currency', e.target.value)} maxLength={3} required /></label><label>Price<input type="number" min="0" max="9999999999.99" step="0.01" value={form.price} onChange={(e) => update('price', e.target.value)} required /></label><label>Billing period<select value={form.billing_period} onChange={(e) => update('billing_period', e.target.value)}><option value="MONTHLY">Monthly</option><option value="ANNUALLY">Annually</option></select></label><label>Free trial days<input type="number" min="0" max="3650" step="1" value={form.free_trial_days} onChange={(e) => update('free_trial_days', e.target.value)} required /></label><label>Grace period days<input type="number" min="0" max="3650" step="1" value={form.grace_period_days} onChange={(e) => update('grace_period_days', e.target.value)} required /></label></div>
       <label>Description<textarea value={form.description} maxLength={2000} onChange={(e) => update('description', e.target.value)} /></label>
       <div><h3 className="plan-form-title">Limits</h3><p className="plan-form-hint">Leave blank for unlimited. Limits are not enforced yet.</p></div><div className="form-grid">{limits.map(([key, label]) => <label key={key}>{label}<input type="number" min="1" max="2147483647" step="1" value={form[key]} onChange={(e) => update(key, e.target.value)} placeholder="Unlimited" /></label>)}</div>
       <div><h3 className="plan-form-title">Included features</h3><div className="plan-checks">{inclusions.map(([key, label]) => <label key={key}><input type="checkbox" checked={form[key]} onChange={(e) => update(key, e.target.checked)} />{label}</label>)}<label><input type="checkbox" checked={form.is_active} onChange={(e) => update('is_active', e.target.checked)} />Available in catalogue</label></div></div><label>Additional features <span className="optional">One per line</span><textarea value={form.features} onChange={(e) => update('features', e.target.value)} /></label>
