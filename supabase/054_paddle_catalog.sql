@@ -16,7 +16,10 @@ revoke all on public.paddle_webhook_events from public, anon, authenticated;
 
 alter table public.organization_plan_assignments
   add column if not exists paddle_subscription_id text,
-  add column if not exists paddle_customer_id text;
+  add column if not exists paddle_customer_id text,
+  add column if not exists paddle_subscription_status text,
+  add column if not exists paddle_scheduled_change_action text,
+  add column if not exists paddle_scheduled_change_effective_at timestamptz;
 
 create or replace function public.set_paddle_organization_plan(
   target_org uuid,
@@ -45,6 +48,7 @@ begin
 end
 $$;
 revoke all on function public.set_paddle_organization_plan(uuid,uuid,text,text) from public, anon, authenticated;
+grant execute on function public.set_paddle_organization_plan(uuid,uuid,text,text) to service_role;
 
 update public.plans
 set paddle_product_id = case lower(trim(name))

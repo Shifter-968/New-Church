@@ -84,7 +84,11 @@ export default function Billing({ orgId, owner = false }) {
       customer: sessionData?.session?.user?.email
         ? { email: sessionData.session.user.email }
         : undefined,
-      customData: { organization_id: orgId, plan_id: plan.id },
+      customData: {
+        organization_id: orgId,
+        plan_id: plan.id,
+        user_id: sessionData?.session?.user?.id,
+      },
       settings: {
         variant: 'one-page',
         successUrl: `${window.location.origin}/?checkout=success`,

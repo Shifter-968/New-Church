@@ -16,7 +16,7 @@ async function verifyPaddleSignature(rawBody: string, secret: string, signature:
   const timestamp = parts.ts
   const expectedSignature = parts.h1
   if (!timestamp || !expectedSignature) return false
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 5) return false
 
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(
@@ -92,6 +92,48 @@ Deno.serve(async (request) => {
           })
           if (assignmentError) throw assignmentError
         }
+      }
+    }
+
+    if ([
+      'subscription.created',
+      'subscription.activated',
+      'subscription.updated',
+      'subscription.canceled',
+    ].includes(eventType)) {
+      const data = payload.data || {}
+      const customData = data.custom_data || data.customData || {}
+      const organizationId = customData.organization_id
+      const planId = customData.plan_id
+      const subscriptionId = data.id || data.subscription_id || null
+      const customerId = data.customer_id || data.customerId || null
+      const status = data.status || null
+      const scheduledChange = data.scheduled_change || data.scheduledChange || null
+
+      if (organizationId) {
+        const update = {
+          paddle_subscription_id: subscriptionId,
+          paddle_customer_id: customerId,
+          paddle_subscription_status: status,
+          paddle_scheduled_change_action: scheduledChange?.action || null,
+          paddle_scheduled_change_effective_at: scheduledChange?.effective_at || scheduledChange?.effectiveAt || null,
+        }
+        if (planId) update.plan_id = planId
+        const { error: updateError } = await supabase
+          .from('organization_plan_assignments')
+          .update(update)
+          .eq('organization_id', organizationId)
+        if (updateError) throw updateError
+      } else if (subscriptionId) {
+        const { error: updateError } = await supabase
+          .from('organization_plan_assignments')
+          .update({
+            paddle_subscription_status: status,
+            paddle_scheduled_change_action: scheduledChange?.action || null,
+            paddle_scheduled_change_effective_at: scheduledChange?.effective_at || scheduledChange?.effectiveAt || null,
+          })
+          .eq('paddle_subscription_id', subscriptionId)
+        if (updateError) throw updateError
       }
     }
 
