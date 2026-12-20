@@ -27,7 +27,7 @@ function Usage({ label, used, limit }) {
   </div>
 }
 
-export default function Billing({ orgId, owner = false }) {
+export default function Billing({ orgId, owner = false, canAdmin = false, onEntitlementChanged }) {
   const [summary, setSummary] = useState(null)
   const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
@@ -39,23 +39,28 @@ export default function Billing({ orgId, owner = false }) {
   const [paidOn, setPaidOn] = useState(localDateInput)
   const [amount, setAmount] = useState('')
   const [reference, setReference] = useState('')
+  const [entitlement, setEntitlement] = useState(null)
+  const [selectedPlanId, setSelectedPlanId] = useState('')
 
   useEffect(() => {
     let active = true
     async function load() {
       setLoading(true)
       setError('')
-      const [billingResult, plansResult] = await Promise.all([
+      const [billingResult, plansResult, entitlementResult] = await Promise.all([
         supabase.rpc('church_plan_billing_summary', { target_org: orgId }),
         supabase.from('plans').select('id,name,description,price,currency,billing_period,free_trial_days,grace_period_days,max_branches,max_members,max_visitors,max_users,max_ai_tokens_per_month,max_ai_images_per_month,paddle_product_id,paddle_price_id,features,include_support,include_analytics,include_advanced_reporting,include_integrations').eq('is_active', true).order('price'),
+        supabase.rpc('church_plan_entitlement', { target_org: orgId }).maybeSingle(),
       ])
       if (!active) return
-      if (billingResult.error || plansResult.error) {
-        setError(`Unable to load billing details: ${(billingResult.error || plansResult.error).message}`)
+      if (billingResult.error || plansResult.error || entitlementResult.error) {
+        setError(`Unable to load billing details: ${(billingResult.error || plansResult.error || entitlementResult.error).message}`)
       } else {
         const current = billingResult.data?.[0] || null
         setSummary(current)
-        setPlans(plansResult.data.filter((plan) => plan.id !== current?.plan_id))
+        setPlans(plansResult.data)
+        setEntitlement(entitlementResult.data)
+        setSelectedPlanId((currentId) => currentId || entitlementResult.data?.plan_id || plansResult.data[0]?.id || '')
         setAmount(current ? String(current.price) : '')
       }
       setLoading(false)
@@ -108,6 +113,7 @@ export default function Billing({ orgId, owner = false }) {
       setRevision((value) => value + 1)
       setReference('')
       setNotice('Payment recorded and the next due date updated.')
+      if (typeof onEntitlementChanged === 'function') await onEntitlementChanged()
     } catch (err) {
       setError(err.message || 'Unable to record the payment.')
     } finally { setBusy(false) }
@@ -145,8 +151,26 @@ export default function Billing({ orgId, owner = false }) {
         </form>}
       </article> : <div className="directory-card billing-current"><span className="stat-icon mint"><ShieldCheck size={19} /></span><h2>No plan is assigned</h2><p>Contact the platform owner to assign a plan to this church.</p></div>}
 
-      <div className="billing-plans-heading"><div><h2>Other available plans</h2><p>Compare the current catalogue. Plans shown here are read-only; contact the platform owner to change your assignment.</p></div></div>
-      {plans.length ? <div className="plan-list">{plans.map((plan) => <article className="directory-card plan-card" key={plan.id}><h3>{plan.name}</h3><p>{plan.description || 'No description provided.'}</p><div className="plan-price">{price(plan)} <small>/ {plan.billing_period === 'MONTHLY' ? 'month' : 'year'}</small></div><div className="plan-limits">{[['max_branches', 'branches'], ['max_members', 'members'], ['max_visitors', 'visitors'], ['max_users', 'accounts']].map(([key, label]) => <span key={key}>{plan[key] == null ? 'Unlimited' : Number(plan[key]).toLocaleString()} {label}</span>)}</div><p>{plan.max_ai_tokens_per_month == null ? 'Unlimited AI tokens' : `${Number(plan.max_ai_tokens_per_month).toLocaleString()} AI tokens per month`} · {plan.max_ai_images_per_month == null ? 'Unlimited AI images' : `${Number(plan.max_ai_images_per_month).toLocaleString()} AI images per month`}</p><p>Included features: {[plan.include_support && 'Support', plan.include_analytics && 'Analytics', plan.include_advanced_reporting && 'Advanced reporting', plan.include_integrations && 'Integrations', ...(plan.features || [])].filter(Boolean).join(' · ') || 'Standard plan features'}</p>{owner && <button className="button button-dark" disabled={!paddle || !plan.paddle_price_id} onClick={() => openCheckout(plan)}><CreditCard size={15} /> Subscribe with Paddle</button>}</article>)}</div> : <p>No other active plans are available.</p>}
+      <div className="billing-plans-heading"><div><span className="section-kicker">CHOOSE YOUR PLAN</span><h2>Available plans</h2><p>Select a plan to review its features before subscribing.</p></div></div>
+      {entitlement && !entitlement.allowed && <div className="notice notice-error" role="alert"><ShieldCheck size={16} />{entitlement.message}</div>}
+      {plans.length ? <>
+        <div className="plan-list billing-plan-grid">{plans.map((plan) => <button type="button" className={`directory-card plan-card plan-select ${selectedPlanId === plan.id ? 'selected' : ''}`} key={plan.id} onClick={() => setSelectedPlanId(plan.id)} aria-pressed={selectedPlanId === plan.id}>
+          <span className="plan-card-top"><h3>{plan.name}</h3>{summary?.plan_id === plan.id && <span className="status active"><span />Current</span>}</span>
+          <p>{plan.description || 'No description provided.'}</p>
+          <div className="plan-price">{price(plan)} <small>/ {plan.billing_period === 'MONTHLY' ? 'month' : 'year'}</small></div>
+          <div className="plan-limits">{[['max_branches', 'branches'], ['max_members', 'members'], ['max_visitors', 'visitors'], ['max_users', 'accounts']].map(([key, label]) => <span key={key}>{plan[key] == null ? 'Unlimited' : Number(plan[key]).toLocaleString()} {label}</span>)}</div>
+        </button>)}</div>
+        {selectedPlanId && (() => {
+          const plan = plans.find((item) => item.id === selectedPlanId)
+          if (!plan) return null
+          return <article className="directory-card selected-plan-details">
+            <div className="billing-heading"><div><span className="section-kicker">SELECTED PLAN</span><h2>{plan.name}</h2><p>{plan.description || 'No description provided.'}</p></div><div className="plan-price">{price(plan)} <small>/ {plan.billing_period === 'MONTHLY' ? 'month' : 'year'}</small></div></div>
+            <div className="selected-plan-features"><div><strong>Includes</strong><p>{[plan.include_support && 'Platform support', plan.include_analytics && 'Analytics', plan.include_advanced_reporting && 'Advanced reporting', plan.include_integrations && 'Integrations', ...(plan.features || [])].filter(Boolean).join(' · ') || 'Standard plan features'}</p></div><div><strong>AI allowance</strong><p>{plan.max_ai_tokens_per_month == null ? 'Unlimited AI tokens' : `${Number(plan.max_ai_tokens_per_month).toLocaleString()} AI tokens per month`} · {plan.max_ai_images_per_month == null ? 'Unlimited AI images' : `${Number(plan.max_ai_images_per_month).toLocaleString()} AI images per month`}</p></div></div>
+            {(owner || canAdmin) && <button className="button button-dark" disabled={busy || !paddle || !plan.paddle_price_id} onClick={() => openCheckout(plan)}><CreditCard size={15} /> {summary?.plan_id === plan.id ? 'Manage subscription' : 'Subscribe securely with Paddle'}</button>}
+            {!paddle && <p className="billing-footnote">Paddle checkout is not configured in this deployment yet.</p>}
+          </article>
+        })()}
+      </> : <p>No active plans are available.</p>}
     </>}
   </section>
 }

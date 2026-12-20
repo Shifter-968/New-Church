@@ -16,7 +16,7 @@ async function verifyPaddleSignature(rawBody: string, secret: string, signature:
   const timestamp = parts.ts
   const expectedSignature = parts.h1
   if (!timestamp || !expectedSignature) return false
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 5) return false
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false
 
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(
@@ -89,6 +89,7 @@ Deno.serve(async (request) => {
             target_plan: planId,
             paddle_subscription_id: data.subscription_id || null,
             paddle_customer_id: data.customer_id || null,
+            payer: customData.user_id || null,
           })
           if (assignmentError) throw assignmentError
         }

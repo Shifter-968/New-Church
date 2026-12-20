@@ -417,6 +417,7 @@ function Workspace({ session }) {
   const [globalSearch, setGlobalSearch] = useState('')
   const [globalResults, setGlobalResults] = useState([])
   const [globalSearching, setGlobalSearching] = useState(false)
+  const [planEntitlement, setPlanEntitlement] = useState(null)
 
   const refreshBereavement = useCallback(async () => {
     if (!orgId) return
@@ -545,6 +546,9 @@ function Workspace({ session }) {
   }
 
   async function saveMember(payload, id) {
+    if (planEntitlement && planEntitlement.allowed !== true) {
+      return planEntitlement.message || 'This church has no active plan. Choose a plan and make a payment before continuing.'
+    }
     const request = id
       ? supabase.from('members').update(payload).eq('id', id).eq('organization_id', orgId)
       : supabase.from('members').insert({ ...payload, organization_id: orgId })
@@ -558,6 +562,10 @@ function Workspace({ session }) {
   }
 
   async function deleteMember(member) {
+    if (planEntitlement && planEntitlement.allowed !== true) {
+      setError(planEntitlement.message || 'This church has no active plan.')
+      return
+    }
     if (!window.confirm(`Remove ${member.first_name} ${member.last_name} from this directory? This cannot be undone.`)) return
     setError('')
     setDeletingId(member.id)
@@ -625,6 +633,35 @@ function Workspace({ session }) {
   const activeCount = members.filter((member) => member.status === 'active').length
   const firstName = session.user.user_metadata?.full_name?.split(' ')[0] || session.user.email?.split('@')[0] || 'there'
   const navigate = (next) => { setPage(next); setMenuOpen(false); setNotice(''); if (next === 'dashboard') { setBranchFilter('all'); setStatusFilter('all') } }
+  const refreshPlanEntitlement = useCallback(async () => {
+    if (!orgId) return
+    const { data, error: entitlementError } = await supabase.rpc('church_plan_entitlement', { target_org: orgId }).maybeSingle()
+    if (entitlementError) throw entitlementError
+    setPlanEntitlement(data)
+  }, [orgId])
+
+  useEffect(() => {
+    let active = true
+    setPlanEntitlement(null)
+    if (!orgId) return () => { active = false }
+    supabase.rpc('church_plan_entitlement', { target_org: orgId }).maybeSingle()
+      .then(({ data, error: entitlementError }) => {
+        if (!active) return
+        if (entitlementError) {
+          setError(`Unable to verify your church plan: ${entitlementError.message}`)
+          return
+        }
+        setPlanEntitlement(data)
+        if (data && data.allowed === false && (owner || orgAdmin) && page !== 'billing') {
+          navigate('billing')
+          setNotice(data.message)
+        }
+      })
+      .catch((entitlementError) => {
+        if (active) setError(`Unable to verify your church plan: ${entitlementError.message}`)
+      })
+    return () => { active = false }
+  }, [orgId, owner, orgAdmin])
   async function refreshBranches() {
     setBranches(await fetchAllPages((from, to) => supabase.from('branches').select('id, name').eq('organization_id', orgId).order('name').range(from, to)))
   }
@@ -654,6 +691,7 @@ function Workspace({ session }) {
     <div className="workspace">
       <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{pageTitle}</strong></div><div className="global-search-wrap"><Search size={16} /><input value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search this workspace" aria-label="Search this workspace" />{globalSearch.trim().length >= 2 && <div className="global-search-results">{globalSearching ? <p>Searching…</p> : globalResults.length ? globalResults.map((result) => <button type="button" key={`${result.kind}-${result.route}`} onClick={() => { const routeMap = { member: 'members', branch: 'branches', announcement: 'community', event: 'events' }; navigate(routeMap[result.kind] || result.route); setGlobalSearch(''); setGlobalResults([]) }}><span>{result.kind}</span><strong>{result.title}</strong>{result.detail && <small>{result.detail}</small>}</button>) : <p>No matches found.</p>}</div>}</div><div className="topbar-right">{owner && <span className="owner-badge"><ShieldCheck size={14} /> Platform owner</span>}{!owner && orgAdmin && <span className="owner-badge"><ShieldCheck size={14} /> Organization admin</span>}<span className="top-avatar">{firstName[0].toUpperCase()}</span></div></header>
       <main className="main-content">
+        {planEntitlement && planEntitlement.allowed === false && <Notice error>{planEntitlement.message}{(owner || orgAdmin) && <button className="text-button" onClick={() => navigate('billing')}>Choose a plan</button>}</Notice>}
         {error && <Notice error>{error}</Notice>}{bereavementError && <Notice error>{bereavementError}</Notice>}{sermonError && <Notice error>{sermonError}</Notice>}<LeadershipReminder userId={session.user.id} navigate={navigate} />{registrationError && <div className="notice notice-error" role="alert">Registration is not complete: {registrationError} <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Retrying…">Retry registration</ActionLabel></button></div>}{registrationStatus === 'pending' && <div className="notice" role="status">Your registration needs church administrator review. After approval, sign in and retry. <button className="text-button" disabled={registrationBusy} onClick={retryRegistration}><ActionLabel busy={registrationBusy} pending="Checking…">Check status</ActionLabel></button></div>}{registrationStatus === 'rejected' && <Notice error>Your registration was not approved. Please contact your church administrator.</Notice>}{notice && <Notice><Check size={16} /> {notice}</Notice>}
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" /> {page === 'dashboard' ? 'YOUR CHURCH, CONNECTED' : 'YOUR WORKSPACE'}</div><h1>{page === 'dashboard' ? `Welcome back, ${firstName}.` : pageTitle}</h1><p>{page === 'dashboard' ? 'Here’s a little overview of your community.' : page === 'members' ? 'A thoughtful home for the people who make your church.' : 'Your church community, in one place.'}</p></div>
           <div className="heading-actions">{organizations.length > 0 && <label className="select-wrap"><span className="sr-only">Choose church</span><Building2 size={16} /><select value={orgId} onChange={(e) => { setOrgId(e.target.value); setNotice('') }}>{owner && <option value="">Select a church</option>}{organizations.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}{owner && <button className="button button-outline" onClick={() => { setError(''); setModal('organization') }}><Plus size={16} /> New church</button>}{org && canCreate && <button className="button button-dark" onClick={() => setModal('add')}><Plus size={17} /> Add member</button>}</div>
@@ -691,7 +729,7 @@ function Workspace({ session }) {
           {pageAvailable && page === 'sermons' && <Sermons key={orgId} orgId={orgId} status={sermonStatus} assignments={assignments} branches={branches} orgAdmin={orgAdmin} />}
           {pageAvailable && page === 'users' && <ChurchUsers key={orgId} orgId={orgId} canAdmin={orgAdmin} onAccessChanged={refreshAccess} navigate={navigate} />}
           {pageAvailable && page === 'org-settings' && <OrganizationSettings key={orgId} orgId={orgId} canAdmin={orgAdmin} onSaved={loadOrganizations} navigate={navigate} owner={owner} bereavementStatus={bereavementStatus} refreshBereavement={refreshBereavement} sermonStatus={sermonStatus} refreshSermons={refreshSermons} />}
-          {pageAvailable && page === 'billing' && <Billing key={orgId} orgId={orgId} owner={owner} />}
+          {pageAvailable && page === 'billing' && <Billing key={orgId} orgId={orgId} owner={owner} canAdmin={orgAdmin} onEntitlementChanged={refreshPlanEntitlement} />}
           {page !== 'dashboard' && page !== 'members' && page !== 'branches' && !(pageAvailable && ['membership-requests', 'visitors', 'attendance', 'absences', 'ministries', 'departments', 'roles', 'events', 'audit', 'families', 'children', 'reports', 'leadership-reports', 'bereavement', 'sermons', 'users', 'org-settings', 'billing'].includes(page)) && <section className="empty-workspace"><span className="empty-icon"><Sparkles size={24} /></span><h2>{pageTitle}</h2><p>{pageAvailable ? 'This workspace area is not implemented yet. Its navigation is shown according to your permissions.' : 'Your current assignments do not grant access to this area.'}</p></section>}
         </>}
         <footer className="content-footer"><span>Made for the work that matters <span>✳</span></span><span>AFRICHURCH / YOUR COMMUNITY</span></footer>

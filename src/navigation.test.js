@@ -64,7 +64,7 @@ test('mobile groups contain every permitted page and no ungranted management pag
   ]) {
     const groups = mobileNavigationGroups(owner, assignments)
     const items = groups.flatMap((group) => group.items.map((item) => item.id))
-    const expected = ['dashboard', ...personalNavigation.map((item) => item.id), ...visibleManagementNavigation(owner, assignments).map((item) => item.id), ...(owner ? ['applications', 'plans'] : [])]
+    const expected = ['dashboard', ...personalNavigation.map((item) => item.id), ...visibleManagementNavigation(owner, assignments).map((item) => item.id), ...(owner ? ['organizations', 'applications', 'plans'] : [])]
     assert.deepEqual([...items].sort(), expected.sort())
     assert.equal(new Set(items).size, items.length)
     assert.ok(groups.every((group) => group.items.length))
