@@ -13,17 +13,20 @@ const plans = [
   {
     name: 'Community',
     description: 'For smaller congregations that need essential church management.',
-    amount: '5200',
+    amount: '5399',
+    annualAmount: '53990',
   },
   {
     name: 'Growth',
     description: 'For growing churches with multiple locations and regular reporting.',
-    amount: '6300',
+    amount: '6499',
+    annualAmount: '64990',
   },
   {
     name: 'Pro',
     description: 'For established churches and organizations that need maximum flexibility.',
-    amount: '8900',
+    amount: '9499',
+    annualAmount: '94990',
   },
 ]
 
@@ -46,9 +49,19 @@ async function seed() {
       trialPeriod: { interval: 'day', frequency: 30 },
     })
 
+    const annual = await paddle.prices.create({
+      productId: product.id,
+      description: `${plan.name} annual USD`,
+      name: 'Annual',
+      unitPrice: { amount: plan.annualAmount, currencyCode: 'USD' },
+      billingCycle: { interval: 'year', frequency: 1 },
+      trialPeriod: { interval: 'day', frequency: 30 },
+    })
+
     catalog[plan.name] = {
       productId: product.id,
       monthlyPriceId: monthly.id,
+      annualPriceId: annual.id,
     }
   }
 

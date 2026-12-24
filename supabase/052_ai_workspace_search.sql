@@ -33,6 +33,7 @@ declare
   result jsonb;
 begin
   if auth.uid() is null or not public.has_org_access(target_org) then raise exception 'Church access required.'; end if;
+  perform public.assert_church_plan_allows_write(target_org);
   if user_message is null or char_length(btrim(user_message)) < 1 or char_length(btrim(user_message)) > 4000
     or requested_plugin not in ('chat','document','image') then
     raise exception 'Invalid assistant request.';
@@ -49,14 +50,14 @@ begin
   select coalesce(sum(prompt_tokens + completion_tokens),0)
     into used_tokens
   from public.ai_request_log
-  where user_id=auth.uid()
+  where organization_id=target_org
     and created_at >= date_trunc('month',now())
     and created_at < date_trunc('month',now()) + interval '1 month';
 
   select coalesce(count(*),0)
     into used_images
   from public.ai_request_log
-  where user_id=auth.uid() and plugin='image'
+  where organization_id=target_org and plugin='image'
     and created_at >= date_trunc('month',now())
     and created_at < date_trunc('month',now()) + interval '1 month';
 

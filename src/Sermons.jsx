@@ -73,6 +73,11 @@ export default function Sermons({ orgId, status, assignments, branches, orgAdmin
     }
     if (!branch) { setError('Choose a management scope.'); return }
     await run('upload', async () => {
+      const { error: storageError } = await supabase.rpc('assert_storage_capacity', {
+        target_org: orgId,
+        additional_bytes: file.size,
+      })
+      if (storageError) throw storageError
       const { data: id, error: startError } = await supabase.rpc('start_sermon', {
         target_org: orgId, target_branch: branch === 'all' ? null : branch, sermon_title: title,
         sermon_description: description, original_name: file.name, content_type: contentType,

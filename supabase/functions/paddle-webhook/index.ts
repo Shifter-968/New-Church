@@ -109,6 +109,12 @@ Deno.serve(async (request) => {
       const subscriptionId = data.id || data.subscription_id || null
       const customerId = data.customer_id || data.customerId || null
       const status = data.status || null
+      const billingCycle = data.billing_cycle || data.billingCycle || null
+      const billingInterval = billingCycle?.interval === 'year'
+        ? 'ANNUALLY'
+        : billingCycle?.interval === 'month'
+          ? 'MONTHLY'
+          : null
       const scheduledChange = data.scheduled_change || data.scheduledChange || null
 
       if (organizationId) {
@@ -116,6 +122,7 @@ Deno.serve(async (request) => {
           paddle_subscription_id: subscriptionId,
           paddle_customer_id: customerId,
           paddle_subscription_status: status,
+          paddle_billing_interval: billingInterval,
           paddle_scheduled_change_action: scheduledChange?.action || null,
           paddle_scheduled_change_effective_at: scheduledChange?.effective_at || scheduledChange?.effectiveAt || null,
         }
@@ -130,6 +137,7 @@ Deno.serve(async (request) => {
           .from('organization_plan_assignments')
           .update({
             paddle_subscription_status: status,
+            paddle_billing_interval: billingInterval,
             paddle_scheduled_change_action: scheduledChange?.action || null,
             paddle_scheduled_change_effective_at: scheduledChange?.effective_at || scheduledChange?.effectiveAt || null,
           })

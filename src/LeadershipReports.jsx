@@ -96,6 +96,11 @@ export default function LeadershipReports({ orgId, assignments, branches }) {
     if (!file || !mimeTypes[ext] || file.size > 15728640 || file.size === 0) { setError('Choose a PDF, Word, Excel, CSV or text file up to 15 MB.'); return }
     if (mine && file.name !== mine.file_name) { setError(`Choose the original file (${mine.file_name}) or discard the pending upload first.`); return }
     await run('upload', async () => {
+      const { error: storageError } = await supabase.rpc('assert_storage_capacity', {
+        target_org: orgId,
+        additional_bytes: file.size,
+      })
+      if (storageError) throw storageError
       let id = mine?.id
       if (!id) {
         const { data, error: startError } = await supabase.rpc('start_leadership_report', { target_deadline: selected, original_name: file.name })
